@@ -1,6 +1,7 @@
 package yggnode
 
 import (
+	"encoding/binary"
 	"net"
 	"sync/atomic"
 	"testing"
@@ -87,5 +88,27 @@ func TestDNSRouterDoesNotCacheAnErrorAnswer(t *testing.T) {
 	}
 	if len(router.cache) != 1 {
 		t.Fatalf("a real answer was not cached: %d entries", len(router.cache))
+	}
+}
+
+// TestDNSCacheKeepsTheQueryID is the regression of a cached name that looked
+// unresolvable: the entry kept the transaction id of the lookup that filled it,
+// and a client drops a reply whose id does not match the question.
+func TestDNSCacheKeepsTheQueryID(t *testing.T) {
+	router := &dnsRouter{cache: make(map[string]dnsCacheEntry)}
+	first := dnsQuery(0x1111, "forum.ygg", dnsTypeAAAA)
+	answer := dnsAnswerMessage(first, dnsTypeAAAA, []net.IP{net.ParseIP("21a:34aa::1")})
+	if len(answer) == 0 {
+		t.Fatal("the test answer was not built")
+	}
+	router.storeFor("forum.ygg|28", answer, time.Minute)
+
+	second := dnsQuery(0x2222, "forum.ygg", dnsTypeAAAA)
+	response := router.handle(second)
+	if len(response) < 12 {
+		t.Fatal("the cached answer was not returned")
+	}
+	if id := binary.BigEndian.Uint16(response[0:2]); id != 0x2222 {
+		t.Fatalf("cached answer carries id %x, want 2222", id)
 	}
 }

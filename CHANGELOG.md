@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.17
+
+- **A cached answer reaches the client that asked.** The entry kept the transaction id of the lookup that filled the cache, and a client drops a reply whose id does not match the question, so a name that was already in the cache looked unresolvable until the entry expired; the answer is now renumbered for every query, the same fix the Android client got in 1.5.49.
+
 ## 1.5.16
 
 - **The forum of the network opens without an exit node.** The resolver of the provider refused `forum.yggdrasil.link` and the system resolver does not know the name, so the page failed even though the address exists as an AAAA record of Yggdrasil; without an exit the public resolver list of the app is now asked directly, the same path the Android client takes.
