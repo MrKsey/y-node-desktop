@@ -270,6 +270,11 @@ type exitManager struct {
 	// every IPv6 packet, so it must not take a lock: the health map is updated
 	// by the status poll, which is far less frequent than the packet path.
 	ipv6Path atomic.Bool
+
+	// started is when the manager was built. The first seconds after a start
+	// carry connections that raced the peer handshake, and their fallback to
+	// the direct path is not an outage: it is logged at debug.
+	started time.Time
 }
 
 func newExitManager(raw string, inner *internalNet, direct *directDialer, log *goLogger) (*exitManager, error) {
@@ -278,12 +283,13 @@ func newExitManager(raw string, inner *internalNet, direct *directDialer, log *g
 		return nil, err
 	}
 	m := &exitManager{
-		cfg:    cfg,
-		inner:  inner,
-		direct: direct,
-		log:    log,
-		health: make(map[string]*profileHealth),
-		tokens: make(map[string]string),
+		cfg:     cfg,
+		inner:   inner,
+		direct:  direct,
+		log:     log,
+		health:  make(map[string]*profileHealth),
+		tokens:  make(map[string]string),
+		started: time.Now(),
 	}
 	for _, profile := range cfg.Profiles {
 		m.health[profile.ID] = &profileHealth{State: exitStateUnknown}
@@ -657,13 +663,23 @@ func (m *exitManager) DialContext(ctx context.Context, network, address string) 
 	// treats the failure as "this address is not reachable" and tries the IPv4
 	// address of the same name through the exit instead.
 	if cfg.FallbackDirect && ip.To4() != nil {
-		m.log.emit("warn", "the exit node is not reachable, using the direct connection")
+		m.warnEarly("the exit node is not reachable, using the direct connection")
 		return m.direct.DialContext(ctx, network, address)
 	}
 	if lastErr == nil {
 		lastErr = errors.New("no exit node is available")
 	}
 	return nil, lastErr
+}
+
+// warnEarly logs a fallback as a warning, or as a debug line while the path is
+// still warming up after a start.
+func (m *exitManager) warnEarly(format string, args ...any) {
+	if time.Since(m.started) < dnsWarmupQuiet {
+		m.log.emit("debug", format, args...)
+		return
+	}
+	m.log.emit("warn", format, args...)
 }
 
 func (m *exitManager) dialViaProfile(ctx context.Context, profile ExitProfile, ip net.IP, port int) (net.Conn, error) {

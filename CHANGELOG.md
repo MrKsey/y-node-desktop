@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.18
+
+- **A UDP lookup leaves time for its TCP fallback.** The datagram attempt took the whole stage budget and the TCP attempt then started with an expired context, so a resolver that never answered killed the query that TCP could have served; the datagram attempt now has its own shorter budget.
+- **The first seconds after a start no longer look like an outage.** A lookup or a connection that raced the peer handshake while the path was warming up is logged at debug instead of a warning, so a normal start stops filling the log with "the exit node is not reachable".
+
 ## 1.5.17
 
 - **A cached answer reaches the client that asked.** The entry kept the transaction id of the lookup that filled the cache, and a client drops a reply whose id does not match the question, so a name that was already in the cache looked unresolvable until the entry expired; the answer is now renumbered for every query, the same fix the Android client got in 1.5.49.
