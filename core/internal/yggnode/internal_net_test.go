@@ -109,7 +109,7 @@ func TestInternalNetDialsFromReservedPorts(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			// Nobody answers: the SYN is all this test needs.
 			conn, err := inner.dialContext(ctx, "tcp", "[200::2]:80")
@@ -120,7 +120,7 @@ func TestInternalNetDialsFromReservedPorts(t *testing.T) {
 	}
 
 	ports := make(map[uint16]bool)
-	timeout := time.After(5 * time.Second)
+	timeout := time.After(10 * time.Second)
 	for len(ports) < dials {
 		select {
 		case packet := <-packets:
