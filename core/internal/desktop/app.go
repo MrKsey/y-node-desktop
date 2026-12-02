@@ -208,6 +208,11 @@ func (a *App) SaveConfig(next Config) error {
 	if !running {
 		return nil
 	}
+	// The keepalive interval of ironwood is a package setting: it reaches the
+	// links that are already up, so the tunnel does not have to be rebuilt.
+	if previous.KeepAlive != next.KeepAlive {
+		a.node.SetKeepAlive(next.KeepAlive)
+	}
 	if previous.HTTPPort != next.HTTPPort || previous.SocksPort != next.SocksPort || previous.Bind != next.Bind {
 		return errors.New("the proxy ports change on the next connect")
 	}
@@ -304,6 +309,7 @@ func (a *App) Connect() error {
 		"privateKey": cfg.PrivateKey,
 		"peers":      cfg.peerList(),
 		"mtu":        cfg.MTU,
+		"keepAlive":  cfg.KeepAlive,
 		"platform":   runtime.GOOS,
 	})
 	if err := a.node.Start(string(payload)); err != nil {

@@ -137,6 +137,25 @@ class _SettingsPageState extends State<SettingsPage> {
                   (next) => next.peerCheckIntervalSec = '${value.round()}',
                 ),
               ),
+              SliderTile(
+                label: 'Keepalive',
+                hint:
+                    'A frame sent over an idle link so the router NAT keeps '
+                    'the mapping. Without it a silent link is dropped after '
+                    'about a minute and the tunnel reconnects. 25 seconds is '
+                    'the recommended value; 0 turns the frames off.',
+                value: _keepAlive(config).toDouble(),
+                min: 0,
+                max: 300,
+                divisions: 60,
+                display: _keepAlive(config) == 0
+                    ? 'Off'
+                    : '${_keepAlive(config)} s',
+                onChanged: (value) => _save(
+                  app,
+                  (next) => next.keepAliveSec = '${value.round()}',
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -541,6 +560,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static int _seconds(String value, int fallback) =>
       (int.tryParse(value) ?? fallback).clamp(1, 3600);
+
+  /// The keepalive slider has a real zero ("off"), unlike the other timers.
+  static int _keepAlive(CoreConfig config) =>
+      (int.tryParse(config.keepAliveSec) ?? 0).clamp(0, 300);
 
   /// Manual release check from the Update section. Reports the outcome inline:
   /// up to date, a new version (opens the download dialog) or a failure.

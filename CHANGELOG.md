@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.19
+
+- **An idle link keeps its NAT mapping with a keepalive.** A home router or a carrier NAT forgets a silent mapping in tens of seconds, so the next packet was dropped and the link reported a reset; Settings → Connection now has a keepalive slider (0, 5-300 seconds, 25 recommended) that sends one frame per interval on every link, and a change reaches a running tunnel at once.
+- **One DNS line per failed query instead of two.** The datagram attempt of each exit resolver wrote its own debug line, so a group of two resolvers buried the single line of the race; the failure is now reported once per query.
+
 ## 1.5.18
 
 - **A UDP lookup leaves time for its TCP fallback.** The datagram attempt took the whole stage budget and the TCP attempt then started with an expired context, so a resolver that never answered killed the query that TCP could have served; the datagram attempt now has its own shorter budget.

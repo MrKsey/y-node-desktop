@@ -64,6 +64,10 @@ type Config struct {
 	PrivateKey string   `json:"privateKey"`
 	Peers      []string `json:"peers"`
 	MTU        int      `json:"mtu"`
+	// KeepAlive is the interval in seconds between keepalive frames on an idle
+	// peer link. Zero disables the periodic keepalive: the link then only
+	// answers the keepalives of the other side.
+	KeepAlive int `json:"keepAlive"`
 
 	Bind      string `json:"bind"`
 	HTTPPort  int    `json:"httpPort"`
@@ -279,6 +283,14 @@ func loadConfig() (Config, error) {
 func (c *Config) normalise() {
 	if c.MTU < 1280 {
 		c.MTU = 1280
+	}
+	// The settings slider offers 0 and 5..300 seconds; a hand-edited file must
+	// not ask the network layer for a negative or absurd interval.
+	if c.KeepAlive < 0 {
+		c.KeepAlive = 0
+	}
+	if c.KeepAlive > 300 {
+		c.KeepAlive = 300
 	}
 	if strings.TrimSpace(c.Bind) == "" {
 		c.Bind = "127.0.0.1"

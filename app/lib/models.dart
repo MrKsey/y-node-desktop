@@ -605,6 +605,7 @@ class CoreConfig {
     this.peerAutoReplace = true,
     this.peerDeadTimeoutSec = '90',
     this.peerCheckIntervalSec = '30',
+    this.keepAliveSec = '0',
     this.theme = 'auto',
     this.closeToTray = true,
     this.minimizeToTray = false,
@@ -637,6 +638,10 @@ class CoreConfig {
   bool peerAutoReplace;
   String peerDeadTimeoutSec;
   String peerCheckIntervalSec;
+
+  /// Seconds between keepalive frames on an idle peer link. Zero turns them
+  /// off: the link then only answers the keepalives of the other side.
+  String keepAliveSec;
   String theme;
   bool closeToTray;
   bool minimizeToTray;
@@ -672,6 +677,7 @@ class CoreConfig {
     peerAutoReplace: json['peerAutoReplace'] as bool? ?? true,
     peerDeadTimeoutSec: _secondsOf(json['peerDeadTimeout'], 90),
     peerCheckIntervalSec: _secondsOf(json['peerCheckInterval'], 30),
+    keepAliveSec: '${(json['keepAlive'] as num?)?.toInt() ?? 0}',
     theme: json['theme'] as String? ?? 'auto',
     closeToTray: json['closeToTray'] as bool? ?? true,
     minimizeToTray: json['minimizeToTray'] as bool? ?? false,
@@ -738,6 +744,7 @@ class CoreConfig {
     'peerAutoReplace': peerAutoReplace,
     'peerDeadTimeout': '${int.tryParse(peerDeadTimeoutSec.trim()) ?? 90}s',
     'peerCheckInterval': '${int.tryParse(peerCheckIntervalSec.trim()) ?? 30}s',
+    'keepAlive': int.tryParse(keepAliveSec.trim()) ?? 0,
     'theme': theme,
     'closeToTray': closeToTray,
     'minimizeToTray': minimizeToTray,
