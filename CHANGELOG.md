@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.20
+
+- **"Check now" asks only the selected exit and answers in seconds.** The button checked every stored profile one after another on one shared budget, so a silent profile made the selected node wait for the whole timeout; the card now checks the active profile alone, and the background health poll runs the profiles in parallel with eight seconds each.
+- **A check that ran out of budget no longer marks the exit unreachable.** A status call that expired before the exit could be asked is not a verdict about the exit, and the previous state now stays until a real answer or a failed probe.
+- **The exit card stops showing a stale verdict while a check is in flight.** The selected profile is marked as "Connecting" when a manual check starts, so a slow exit no longer reads as dead until the answer arrives.
+- **A keepalive is on by default.** A router or carrier NAT forgets a silent mapping in tens of seconds, and the default of zero left every link without one; a fresh install now sends a frame every 25 seconds, and the node log names the interval it started with.
+
 ## 1.5.19
 
 - **An idle link keeps its NAT mapping with a keepalive.** A home router or a carrier NAT forgets a silent mapping in tens of seconds, so the next packet was dropped and the link reported a reset; Settings → Connection now has a keepalive slider (0, 5-300 seconds, 25 recommended) that sends one frame per interval on every link, and a change reaches a running tunnel at once.

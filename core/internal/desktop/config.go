@@ -198,7 +198,11 @@ func DefaultConfig() Config {
 		PeerAutoReplace:   true,
 		PeerDeadTimeout:   "90s",
 		PeerCheckInterval: "30s",
-		Theme:             "auto",
+		// A router or carrier NAT forgets a silent mapping in tens of
+		// seconds, so a fresh install keeps every link warm by default. Zero
+		// still means "off" for a user who turns the slider down.
+		KeepAlive: 25,
+		Theme:     "auto",
 		// The desktop client carries the traffic of this computer, so a fresh
 		// install points the system proxy at it from the first connect.
 		SystemProxy: true,

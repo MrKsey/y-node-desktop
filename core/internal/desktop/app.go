@@ -1192,10 +1192,15 @@ func (a *App) applyExitConfig() {
 	}
 }
 
-// CheckExit asks every profile's status API whether this client is allowed and
-// returns a short report the window shows in a dialog. The report always has an
-// "ok" field: the window used to look for it in the raw status JSON, which does
-// not carry one, so every check ended with "The exit node did not answer".
+// CheckExit asks the active profile's status API whether this client is
+// allowed and returns a short report the window shows in a dialog. The report
+// always has an "ok" field: the window used to look for it in the raw status
+// JSON, which does not carry one, so every check ended with "The exit node did
+// not answer".
+//
+// Only the active profile is checked: it is the one carrying traffic, and
+// asking the others cannot make the selected node answer any faster. The
+// background health loop still refreshes the whole list for the profile page.
 func (a *App) CheckExit() string {
 	a.mu.Lock()
 	running := a.running
@@ -1212,8 +1217,7 @@ func (a *App) CheckExit() string {
 	// asking why the node does not answer, and the answer may be "the invite
 	// was never registered".
 	a.ensureExitRegistration()
-	timeout := len(profiles)*6000 + 4000
-	raw := a.node.CheckExitProfiles(timeout)
+	raw := a.node.CheckExitProfileContext(context.Background(), activeID, 8000)
 	var status struct {
 		State    string `json:"state"`
 		ActiveID string `json:"activeId"`

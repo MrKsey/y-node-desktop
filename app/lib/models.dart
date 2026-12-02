@@ -605,7 +605,7 @@ class CoreConfig {
     this.peerAutoReplace = true,
     this.peerDeadTimeoutSec = '90',
     this.peerCheckIntervalSec = '30',
-    this.keepAliveSec = '0',
+    this.keepAliveSec = '25',
     this.theme = 'auto',
     this.closeToTray = true,
     this.minimizeToTray = false,

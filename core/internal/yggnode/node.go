@@ -339,7 +339,12 @@ func (n *Node) Start(cfgJSON string) error {
 		n.mu.Unlock()
 	}
 
-	n.logger.emit("info", "node started: address=%s peers=%d mtu=%d", net.IP(addr[:]).String(), added, mtu)
+	keepAlive := "off"
+	if sc.KeepAlive > 0 {
+		keepAlive = fmt.Sprintf("%ds", sc.KeepAlive)
+	}
+	n.logger.emit("info", "node started: address=%s peers=%d mtu=%d keepalive=%s",
+		net.IP(addr[:]).String(), added, mtu, keepAlive)
 	return nil
 }
 
@@ -673,15 +678,50 @@ func (n *Node) CheckExitProfilesContext(parent context.Context, timeoutMs int) s
 	if manager == nil {
 		return `{"enabled":false,"state":"off","profiles":[]}`
 	}
+	ctx, cancel := context.WithTimeout(parent, exitTimeout(timeoutMs))
+	defer cancel()
+	return manager.checkAll(ctx)
+}
+
+// CheckExitProfileContext asks one exit profile's status API whether this node
+// is allowed. An empty profileID selects the active profile. The card uses
+// this: checking the other configured profiles cannot make the selected node
+// answer any faster.
+func (n *Node) CheckExitProfileContext(parent context.Context, profileID string, timeoutMs int) string {
+	n.mu.Lock()
+	manager := n.exit
+	n.mu.Unlock()
+	if manager == nil {
+		return `{"enabled":false,"state":"off","profiles":[]}`
+	}
+	ctx, cancel := context.WithTimeout(parent, exitTimeout(timeoutMs))
+	defer cancel()
+	return manager.checkOne(ctx, profileID)
+}
+
+// ResetExitHealth clears the last verdict of a profile, so a card that is
+// about to be polled again shows "Connecting" instead of a stale verdict.
+func (n *Node) ResetExitHealth(profileID string) {
+	n.mu.Lock()
+	manager := n.exit
+	n.mu.Unlock()
+	if manager == nil {
+		return
+	}
+	if profile, ok := manager.profile(profileID); ok {
+		manager.markChecking(profile.ID)
+	}
+}
+
+// exitTimeout normalises the budget of one exit check.
+func exitTimeout(timeoutMs int) time.Duration {
 	if timeoutMs < 1000 {
 		timeoutMs = 8000
 	}
 	if timeoutMs > 30000 {
 		timeoutMs = 30000
 	}
-	ctx, cancel := context.WithTimeout(parent, time.Duration(timeoutMs)*time.Millisecond)
-	defer cancel()
-	return manager.checkAll(ctx)
+	return time.Duration(timeoutMs) * time.Millisecond
 }
 
 // RegisterExit redeems an invite token on one exit profile. Registration needs
