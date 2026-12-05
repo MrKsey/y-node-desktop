@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.22
+
+- **A lost DNS datagram is retried over TCP instead of failing the lookup.** A machine that just woke up loses the first packet while the overlay builds its route, and the lookup gave up on that single miss; it now repeats the query over TCP, the same way the resolver check already does.
+- **A resolver is no longer declared dead after one lost UDP packet.** The check marked a server unreachable when its first datagram went missing, so a working resolver could stay red until the next manual check; the query is repeated over TCP before the verdict, and a red mark now needs both transports to fail.
+
 ## 1.5.21
 
 - **The route to the exit survives a sleep of the machine.** ironwood dropped an idle path after a minute, and the first connection after a wake waited for a new lookup while the exit looked unreachable; the bundled copy now keeps a path for fifteen minutes, and a route that is really dead is still caught by the exit probe.

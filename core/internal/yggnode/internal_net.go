@@ -467,13 +467,18 @@ names:
 	for _, name := range checkDNSNames {
 		result.Name = name
 		query := dnsQuery(0x5947, name, 28) // AAAA
+		var transportErr error
 		for _, via := range []string{"udp", "tcp"} {
 			started := time.Now()
 			reply, err := queryDNS(inner, via, server, query, timeout)
 			if err != nil {
-				// The server does not answer at all: another name will not help.
-				result.Error = err.Error()
-				break names
+				// One lost datagram says nothing about the server: the query is
+				// repeated over TCP before the resolver is declared dead. A
+				// machine that just woke up loses the first UDP packet while the
+				// overlay builds the route, and the old code reported the
+				// resolver as unreachable on that single miss.
+				transportErr = err
+				continue
 			}
 			if len(reply) < 12 || binary.BigEndian.Uint16(reply[0:2]) != 0x5947 {
 				result.Error = "bad DNS reply"
@@ -505,6 +510,11 @@ names:
 			result.Ms = float64(time.Since(started).Microseconds()) / 1000.0
 			result.Error = ""
 			return result
+		}
+		if transportErr != nil {
+			// Neither UDP nor TCP reached the server: another name will not help.
+			result.Error = transportErr.Error()
+			break names
 		}
 	}
 	if result.Error == "" {
