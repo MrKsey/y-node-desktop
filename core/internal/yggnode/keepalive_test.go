@@ -1,25 +1,13 @@
 package yggnode
 
-import (
-	"testing"
-	"time"
+import "testing"
 
-	iwn "github.com/Arceliar/ironwood/network"
-)
-
-// TestSetKeepAliveReachesIronwood covers the setting the UI writes: the value
-// has to reach the network layer, and a negative one has to mean "off".
-func TestSetKeepAliveReachesIronwood(t *testing.T) {
-	defer iwn.SetPeerKeepAliveInterval(0)
-
+// TestProbeExitSocksWithoutExit covers the greeting the window sends to keep
+// the route alive: without a selected exit it has to report the failure instead
+// of pretending the port answered.
+func TestProbeExitSocksWithoutExit(t *testing.T) {
 	n := NewNode()
-	n.SetKeepAlive(25)
-	if got := iwn.PeerKeepAliveInterval(); got != 25*time.Second {
-		t.Fatalf("interval = %v, want 25s", got)
-	}
-
-	n.SetKeepAlive(-5)
-	if got := iwn.PeerKeepAliveInterval(); got != 0 {
-		t.Fatalf("negative interval = %v, want 0", got)
+	if got := n.ProbeExitSocks(1000); got == "" {
+		t.Fatal("a probe without an exit reported success")
 	}
 }

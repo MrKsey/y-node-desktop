@@ -561,6 +561,19 @@ func (m *exitManager) activeProfiles() []ExitProfile {
 	return nil
 }
 
+// probeActiveSOCKS opens the SOCKS port of the selected exit and completes the
+// greeting. It is the cheapest request that proves the exit path works: a plain
+// proxy may have no status API, and the greeting is enough to keep the route
+// from expiring while the tunnel is idle.
+func (m *exitManager) probeActiveSOCKS(ctx context.Context) error {
+	profiles := m.activeProfiles()
+	if len(profiles) == 0 {
+		return errors.New("no exit profile is selected")
+	}
+	_, err := m.probeSOCKS(ctx, profiles[0])
+	return err
+}
+
 // activeProfileLocked returns the selected profile. A stored id that matches no
 // profile (an old configuration, or a profile removed while the tunnel was up)
 // falls back to the first one, which is what the app shows as active too. The

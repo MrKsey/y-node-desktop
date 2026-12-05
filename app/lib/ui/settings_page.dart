@@ -138,16 +138,18 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               SliderTile(
-                label: 'Keepalive',
-                hint:
-                    'A frame sent over an idle link so the router NAT keeps '
-                    'the mapping. Without it a silent link is dropped after '
-                    'about a minute and the tunnel reconnects. 25 seconds is '
-                    'the recommended value; 0 turns the frames off.',
+                label: 'Exit path keepalive',
+                hint: app.exitEnabled && app.exits.isNotEmpty
+                    ? 'A SOCKS greeting to the exit every N seconds keeps its '
+                          'route in the core from expiring, so a machine that '
+                          'just woke up reaches the exit at once. 0 turns it '
+                          'off.'
+                    : 'Needs an exit node: choose one on the Exit node page.',
                 value: _keepAlive(config).toDouble(),
                 min: 0,
                 max: 300,
                 divisions: 60,
+                enabled: app.exitEnabled && app.exits.isNotEmpty,
                 display: _keepAlive(config) == 0
                     ? 'Off'
                     : '${_keepAlive(config)} s',

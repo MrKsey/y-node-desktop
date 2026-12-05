@@ -44,6 +44,11 @@ const maxPeerURILength = 512
 // yggVersion is the Yggdrasil core that this library is built against.
 const yggVersion = "0.5.15"
 
+// peerKeepAliveSec is the frame interval of an idle peer link. It keeps the NAT
+// mapping of a home router alive and is fixed: the setting in the window means
+// the exit path probe, as on Android.
+const peerKeepAliveSec = 25
+
 // ---------------------------------------------------------------------------
 // Logging
 // ---------------------------------------------------------------------------
@@ -285,9 +290,14 @@ func (n *Node) Start(cfgJSON string) error {
 	// A link that stays silent is forgotten by the NAT of a home router in tens
 	// of seconds: the mapping expires, the next packet is dropped, and the link
 	// reports a reset. The core does not pass options down to the network layer
-	// of ironwood, so the interval is set there directly. A zero value resets
-	// the previous interval of a stopped node.
-	iwn.SetPeerKeepAliveInterval(time.Duration(sc.KeepAlive) * time.Second)
+	// of ironwood, so the interval is set there directly. The frame keepalive is
+	// fixed: the UI setting now means the exit path probe, as on Android.
+	iwn.SetPeerKeepAliveInterval(peerKeepAliveSec * time.Second)
+	// The upstream one-minute path timeout drops an idle route, and the exit
+	// probe then finds the exit unreachable until a lookup completes. Fifteen
+	// minutes keep the route across a sleep of the machine; a route that is
+	// really dead is caught by the exit probe.
+	iwn.SetPathTimeout(15 * time.Minute)
 
 	c, err := core.New(nc.Certificate, n.logger, opts...)
 	if err != nil {
@@ -422,14 +432,26 @@ func (n *Node) IsRunning() bool {
 	return n.running
 }
 
-// SetKeepAlive changes the interval between keepalive frames on an idle peer
-// link, in seconds. Zero disables it. The change reaches the links that are
-// already up, so a running tunnel does not have to be rebuilt.
-func (n *Node) SetKeepAlive(seconds int) {
-	if seconds < 0 {
-		seconds = 0
+// ProbeExitSocks runs one SOCKS greeting against the active exit. An empty
+// string means the port answered; otherwise the text names the failure. The
+// probe does not write the health state: a greeting that outlives its budget on
+// a waking machine says nothing about the exit.
+func (n *Node) ProbeExitSocks(timeoutMs int) string {
+	n.mu.Lock()
+	manager := n.exit
+	n.mu.Unlock()
+	if manager == nil {
+		return "the exit is not configured"
 	}
-	iwn.SetPeerKeepAliveInterval(time.Duration(seconds) * time.Second)
+	if timeoutMs <= 0 || timeoutMs > 10000 {
+		timeoutMs = 5000
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
+	defer cancel()
+	if err := manager.probeActiveSOCKS(ctx); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // Send hands one fully formed IPv6 packet to the network.

@@ -974,6 +974,7 @@ class SliderTile extends StatefulWidget {
     required this.display,
     required this.onChanged,
     this.hint,
+    this.enabled = true,
   });
 
   final String label;
@@ -984,6 +985,7 @@ class SliderTile extends StatefulWidget {
   final int divisions;
   final String display;
   final void Function(double value) onChanged;
+  final bool enabled;
 
   @override
   State<SliderTile> createState() => _SliderTileState();
@@ -1020,11 +1022,15 @@ class _SliderTileState extends State<SliderTile> {
             min: widget.min,
             max: widget.max,
             divisions: widget.divisions,
-            onChanged: (next) => setState(() => _dragging = next),
-            onChangeEnd: (next) {
-              setState(() => _dragging = null);
-              widget.onChanged(next);
-            },
+            onChanged: widget.enabled
+                ? (next) => setState(() => _dragging = next)
+                : null,
+            onChangeEnd: widget.enabled
+                ? (next) {
+                    setState(() => _dragging = null);
+                    widget.onChanged(next);
+                  }
+                : null,
           ),
           if (widget.hint != null)
             Padding(

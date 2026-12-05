@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.21
+
+- **The route to the exit survives a sleep of the machine.** ironwood dropped an idle path after a minute, and the first connection after a wake waited for a new lookup while the exit looked unreachable; the bundled copy now keeps a path for fifteen minutes, and a route that is really dead is still caught by the exit probe.
+- **The keepalive setting now keeps the exit route alive.** The slider sent frames on every peer link, which the fixed 25-second frame keepalive already does; it now sends a SOCKS greeting to the exit every N seconds, so an idle tunnel keeps its route and a machine that just woke up reaches the exit at once.
+- **The exit keepalive slider is disabled without an exit node.** Settings → Connection greys the slider out and says that an exit node has to be chosen first, instead of saving a value that does nothing.
+
 ## 1.5.20
 
 - **"Check now" asks only the selected exit and answers in seconds.** The button checked every stored profile one after another on one shared budget, so a silent profile made the selected node wait for the whole timeout; the card now checks the active profile alone, and the background health poll runs the profiles in parallel with eight seconds each.

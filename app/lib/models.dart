@@ -639,8 +639,10 @@ class CoreConfig {
   String peerDeadTimeoutSec;
   String peerCheckIntervalSec;
 
-  /// Seconds between keepalive frames on an idle peer link. Zero turns them
-  /// off: the link then only answers the keepalives of the other side.
+  /// Seconds between SOCKS greetings to the exit. The greeting keeps the route
+  /// in the core from expiring, so a machine that just woke up reaches the
+  /// exit at once. Zero turns it off; the peer links keep their own fixed
+  /// 25-second keepalive frames.
   String keepAliveSec;
   String theme;
   bool closeToTray;

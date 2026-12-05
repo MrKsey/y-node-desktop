@@ -208,11 +208,6 @@ func (a *App) SaveConfig(next Config) error {
 	if !running {
 		return nil
 	}
-	// The keepalive interval of ironwood is a package setting: it reaches the
-	// links that are already up, so the tunnel does not have to be rebuilt.
-	if previous.KeepAlive != next.KeepAlive {
-		a.node.SetKeepAlive(next.KeepAlive)
-	}
 	if previous.HTTPPort != next.HTTPPort || previous.SocksPort != next.SocksPort || previous.Bind != next.Bind {
 		return errors.New("the proxy ports change on the next connect")
 	}
@@ -370,6 +365,7 @@ func (a *App) Connect() error {
 	}
 
 	go a.refreshLoop(sessionCtx, done, refreshDone)
+	go a.pathKeepAliveLoop(sessionCtx)
 	// A link imported while the tunnel was down carries an unused invite.
 	// Redeem it in the background so Connect answers quickly, and ask the exit
 	// about itself right away: the first status answer is what tells the proxy
@@ -1618,6 +1614,50 @@ func (a *App) refreshLoop(ctx context.Context, done <-chan struct{}, finished ch
 				a.ensureExitRegistration()
 				a.node.CheckExitProfilesContext(ctx, 9000)
 				a.refreshState()
+			}
+		}
+	}
+}
+
+// pathKeepAliveLoop sends a SOCKS greeting to the exit every KeepAlive
+// seconds. ironwood drops an idle route, and a machine that just woke up would
+// otherwise wait for a new lookup before the first connection works. Only the
+// change of the verdict is logged, so a quiet tunnel stays quiet.
+func (a *App) pathKeepAliveLoop(ctx context.Context) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	var lastProbe time.Time
+	lastError := ""
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.mu.Lock()
+			seconds := a.cfg.KeepAlive
+			enabled := a.cfg.ExitEnabled && len(a.cfg.ExitProfiles) > 0
+			a.mu.Unlock()
+			if !enabled || seconds <= 0 {
+				lastProbe = time.Time{}
+				lastError = ""
+				continue
+			}
+			if !lastProbe.IsZero() &&
+				time.Since(lastProbe) < time.Duration(seconds)*time.Second {
+				continue
+			}
+			lastProbe = time.Now()
+			probeError := a.node.ProbeExitSocks(5000)
+			if probeError == "" {
+				if lastError != "" {
+					a.logs.Infof("the exit path keepalive works again")
+					lastError = ""
+				}
+				continue
+			}
+			if probeError != lastError {
+				a.logs.Warnf("the exit path keepalive failed: %s", probeError)
+				lastError = probeError
 			}
 		}
 	}
