@@ -205,8 +205,44 @@ func (r *dnsRouter) resolveYgg(ctx context.Context, query []byte) []byte {
 		return nil
 	}
 	stageCtx, cancel := context.WithTimeout(ctx, dnsStageTimeout)
-	defer cancel()
-	return raceResolvers(stageCtx, cfg.YggDNS, query, r.queryInner, r.log, "ygg")
+	response := raceResolvers(stageCtx, cfg.YggDNS, query, r.queryInner, r.log, "ygg")
+	cancel()
+	// "No such name" is a real answer of the overlay resolvers: the zone simply
+	// has no such record. Only a lookup that got no answer at all is an outage.
+	if dnsUsable(response) || dnsRcode(response) == dnsRcodeNameError {
+		return response
+	}
+	// No answer at all. The cached route to a resolver can outlive the traffic
+	// that kept it fresh: it is not marked broken, the packets written into it
+	// are lost, and the lookup waits out its whole stage. Dropping the routes
+	// to these destinations and asking again costs one more stage, while
+	// leaving the route in place costs the user a minute of dead names.
+	if ctx.Err() == nil {
+		dropped := false
+		for _, server := range cfg.YggDNS {
+			if r.inner.dropPath(server) {
+				dropped = true
+			}
+		}
+		if dropped {
+			name, _, _ := dnsQuestion(query)
+			r.log.emit("debug", "dns: %s got no answer, asking again on a fresh route", name)
+			retryCtx, retryCancel := context.WithTimeout(ctx, dnsStageTimeout)
+			retry := raceResolvers(retryCtx, cfg.YggDNS, query, r.queryInner, r.log, "ygg")
+			retryCancel()
+			if dnsUsable(retry) || dnsRcode(retry) == dnsRcodeNameError {
+				return retry
+			}
+			if len(retry) > 0 {
+				response = retry
+			}
+		}
+	}
+	if !dnsUsable(response) && dnsRcode(response) != dnsRcodeNameError {
+		name, _, _ := dnsQuestion(query)
+		r.log.emit("warn", "dns: no in-network resolver answered %s", name)
+	}
+	return response
 }
 
 func (r *dnsRouter) resolveLocal(ctx context.Context, query []byte) []byte {
@@ -239,7 +275,11 @@ func (r *dnsRouter) resolveOrdinary(ctx context.Context, query []byte) ([]byte, 
 		exitCtx, exitCancel := context.WithTimeout(ctx, dnsStageTimeout)
 		response := raceResolvers(exitCtx, cfg.DNS, query, r.queryExit, r.log, "exit")
 		exitCancel()
-		if dnsUsable(response) {
+		// "No such name" from the exit resolvers is a real answer: the name does
+		// not exist. Treating it as a failure sent the query to the local
+		// network (a leak the exit is meant to prevent) and wrote one warning
+		// per lookup for every .onion and _https challenge name.
+		if dnsUsable(response) || dnsRcode(response) == dnsRcodeNameError {
 			return response, true
 		}
 		if len(response) > 0 {

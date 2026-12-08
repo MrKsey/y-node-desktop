@@ -1649,6 +1649,11 @@ func (a *App) pathKeepAliveLoop(ctx context.Context) {
 			lastProbe = time.Now()
 			probeError := a.node.ProbeExitSocks(5000)
 			if probeError == "" {
+				// The greeting proves the TCP path; the datagram relay the exit
+				// DNS uses has its own two-minute idle timeout, so a live one is
+				// touched with one small query instead of being reopened on the
+				// next lookup.
+				a.node.TouchExitUDP(5000)
 				if lastError != "" {
 					a.logs.Infof("the exit path keepalive works again")
 					lastError = ""

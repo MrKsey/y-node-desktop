@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0
+
+- **A link that goes quiet for a moment keeps its connection.** The bundled core declared a peer dead after three seconds without an answer, a wired-link figure: a laptop on Wi-Fi answers slower after a power-save pause, and the link was redialled although the peer was fine; the deadline is now a minute, and a peer that really went away is still caught by the health check.
+- **A cached route no longer outlives the traffic that kept it fresh.** The bundled core never invalidated a route when a remote node moved in the tree, so a stale path carried packets into nothing until its timer expired; the path timeout is now three minutes instead of fifteen, and the table is reset when the parent changes or a link goes away.
+- **A resolver that stopped answering is dropped alone.** A DNS lookup with no answer now forgets the route to that resolver and asks again on a fresh one, while the exit path and the routes of every other destination stay; before, only a reconnect brought a red resolver back.
+- **The resolver check asks every server at the same time.** A sequential walk spent a full timeout on each silent server before it reached the live one, so one dead entry made the whole check look slow.
+- **"No such name" from the exit resolver is a real answer.** Treating it as a failure sent the query to the local network, a leak the exit is meant to prevent, and wrote a warning per lookup for every .onion and _https challenge name.
+- **The exit card shows the distance to the exit, not the route lookup.** The first status request on a fresh tunnel paid for building the path, and that time appeared as the latency; a slow first answer is now measured again on the built path.
+- **The UDP relay of the exit stays warm between lookups.** The exit closes an association that stays silent for two minutes, so the next exit DNS lookup paid for a fresh control connection over the overlay; the keepalive now touches a live relay with one small query.
+- **The first UDP association waits for the route to the exit.** A datagram that arrived at the moment the tunnel came up opened the control connection before the multi-hop route existed, spent its whole budget on the lookup and logged "context deadline exceeded" for an exit that answered a second later.
+
 ## 1.5.22
 
 - **A lost DNS datagram is retried over TCP instead of failing the lookup.** A machine that just woke up loses the first packet while the overlay builds its route, and the lookup gave up on that single miss; it now repeats the query over TCP, the same way the resolver check already does.

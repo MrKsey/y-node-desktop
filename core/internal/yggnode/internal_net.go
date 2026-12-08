@@ -2,6 +2,7 @@ package yggnode
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yggdrasil-network/yggdrasil-go/src/address"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
@@ -84,6 +86,13 @@ type internalNet struct {
 	log   *goLogger
 
 	addr tcpip.Address
+
+	// resetPath drops the cached overlay route to one destination. A route that
+	// expired while the machine was idle is not marked broken: the packets
+	// written into it are lost and the caller waits out its whole timeout. The
+	// node sets this once its core is up; a stack without it simply keeps the
+	// old behaviour.
+	resetPath func(key ed25519.PublicKey)
 
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -427,6 +436,9 @@ var checkDNSNames = []string{
 // through the node and reports the address and the round-trip time. A plain
 // socket test would only prove the port is open; a name lookup proves the server
 // actually resolves.
+//
+// The servers are asked at the same time: a list is a fallback, and one silent
+// resolver must not hold the answer for the others.
 func (n *Node) CheckDNS(serversJSON string, timeoutMs int) string {
 	var servers []string
 	if err := json.Unmarshal([]byte(serversJSON), &servers); err != nil {
@@ -440,14 +452,24 @@ func (n *Node) CheckDNS(serversJSON string, timeoutMs int) string {
 	}
 	timeout := time.Duration(timeoutMs) * time.Millisecond
 
-	out := make([]dnsCheck, 0, len(servers))
+	asked := make([]string, 0, len(servers))
 	for _, server := range servers {
 		server = strings.TrimSpace(server)
 		if server == "" {
 			continue
 		}
-		out = append(out, n.checkOneDNS(server, timeout))
+		asked = append(asked, server)
 	}
+	out := make([]dnsCheck, len(asked))
+	var wg sync.WaitGroup
+	for index := range asked {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			out[index] = n.checkOneDNS(asked[index], timeout)
+		}(index)
+	}
+	wg.Wait()
 	b, err := json.Marshal(out)
 	if err != nil {
 		return "[]"
@@ -621,6 +643,39 @@ func skipDNSName(msg []byte, offset int) (int, bool) {
 			offset += 1 + length
 		}
 	}
+}
+
+// dropPath forgets the overlay route to one Yggdrasil destination. The DNS
+// router calls it when a resolver stopped answering: the cached route to that
+// resolver may have outlived the traffic that kept it fresh, and every packet
+// sent along it is lost without an error. Only this destination is dropped, so
+// the exit path and the routes of the other destinations survive. The route may
+// also be gone already, dropped by a parent change; the caller cannot tell the
+// two apart and simply asks again either way.
+func (t *internalNet) dropPath(server string) bool {
+	host, _, err := net.SplitHostPort(dnsEndpoint(server))
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || ip.To4() != nil {
+		return false
+	}
+	var a address.Address
+	copy(a[:], ip.To16())
+	if !a.IsValid() {
+		return false
+	}
+	key := a.GetKey()
+	if len(key) != ed25519.PublicKeySize {
+		return false
+	}
+	reset := t.resetPath
+	if reset == nil {
+		return false
+	}
+	reset(key)
+	return true
 }
 
 func queryDNS(inner *internalNet, via, server string, query []byte, timeout time.Duration) ([]byte, error) {

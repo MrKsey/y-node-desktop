@@ -293,11 +293,27 @@ func (n *Node) Start(cfgJSON string) error {
 	// of ironwood, so the interval is set there directly. The frame keepalive is
 	// fixed: the UI setting now means the exit path probe, as on Android.
 	iwn.SetPeerKeepAliveInterval(peerKeepAliveSec * time.Second)
-	// The upstream one-minute path timeout drops an idle route, and the exit
-	// probe then finds the exit unreachable until a lookup completes. Fifteen
-	// minutes keep the route across a sleep of the machine; a route that is
-	// really dead is caught by the exit probe.
-	iwn.SetPathTimeout(15 * time.Minute)
+	// The timeout is short: a cached path is only as good as the traffic that
+	// refreshes it. ironwood never invalidates a route when a remote node moves
+	// in the tree, so the path keeps pointing at a branch this node no longer
+	// belongs to and every packet on it is lost without an error until the
+	// timer expires. A machine that slept for hours then woke with a table full
+	// of paths that carried nothing, and the first request after the wake spent
+	// its whole budget on a blackholed route. With a short timeout the stale
+	// paths are gone by the time the machine wakes, and the first packet starts
+	// a fresh lookup instead.
+	//
+	// The exit path does not need a long timeout: the keepalive greeting crosses
+	// it every interval and refreshes the timer, and without a greeting the
+	// route is dead anyway and a long timeout only hides that.
+	iwn.SetPathTimeout(3 * time.Minute)
+	// A link that carried a packet waits for an answer before it is declared
+	// dead. Upstream gives that answer three seconds, which is a wired-link
+	// figure: a laptop on Wi-Fi answers slower after a power-save pause, and a
+	// link that sleeps through the deadline is redialled although the peer is
+	// fine. A minute still catches a peer that really went away, because the
+	// health check reads the live links separately.
+	iwn.SetPeerTimeout(time.Minute)
 
 	c, err := core.New(nc.Certificate, n.logger, opts...)
 	if err != nil {
@@ -344,6 +360,12 @@ func (n *Node) Start(cfgJSON string) error {
 	if ierr != nil {
 		n.logger.emit("warn", "internal network is unavailable: %v", ierr)
 	} else {
+		// The DNS router drops the route to a resolver that stopped answering,
+		// so the next lookup starts a fresh one. Only that destination is
+		// touched: the exit path and the other routes stay.
+		inner.resetPath = func(key ed25519.PublicKey) {
+			c.ResetPath(key)
+		}
 		n.mu.Lock()
 		n.inner = inner
 		n.mu.Unlock()
@@ -452,6 +474,48 @@ func (n *Node) ProbeExitSocks(timeoutMs int) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// TouchExitUDP keeps the UDP association of the active exit warm with one small
+// DNS query through it. The exit closes an association that stays silent for two
+// minutes, so the next exit DNS lookup pays for a fresh TCP control connection
+// and a new SOCKS5 associate over the overlay. One query per keepalive interval
+// keeps the relay alive and proves the datagram path instead of only the TCP
+// greeting.
+//
+// The call never opens an association of its own: a machine that sends no
+// datagram has nothing to keep, and a relay the exit does not carry must not be
+// created just to be idle. A failed query is not reported: the greeting in the
+// keepalive loop is the honest check of the exit, this one only keeps a live
+// relay alive.
+func (n *Node) TouchExitUDP(timeoutMs int) {
+	n.mu.Lock()
+	manager := n.exit
+	running := n.running
+	n.mu.Unlock()
+	if !running || manager == nil || !manager.udpEnabled() || !manager.udpOpen() {
+		return
+	}
+	if timeoutMs < 1000 {
+		timeoutMs = 8000
+	}
+	if timeoutMs > 15000 {
+		timeoutMs = 15000
+	}
+	servers := manager.config().DNS
+	if len(servers) == 0 {
+		servers = []string{"1.1.1.1"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
+	defer cancel()
+	for _, server := range servers {
+		if ctx.Err() != nil {
+			return
+		}
+		if _, _, err := manager.probeDNS(ctx, server); err == nil {
+			return
+		}
+	}
 }
 
 // Send hands one fully formed IPv6 packet to the network.
