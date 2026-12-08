@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1
+
+- **The resolver check asks the system resolvers at the same time.** The in-network list was already probed in parallel, but the ordinary resolvers of System DNS mode were checked one after another, so a silent entry held the whole check for its full timeout; every server is now asked at once.
+
 ## 1.6.0
 
 - **A link that goes quiet for a moment keeps its connection.** The bundled core declared a peer dead after three seconds without an answer, a wired-link figure: a laptop on Wi-Fi answers slower after a power-save pause, and the link was redialled although the peer was fine; the deadline is now a minute, and a peer that really went away is still caught by the health check.

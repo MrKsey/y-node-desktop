@@ -1298,10 +1298,18 @@ func (a *App) CheckDNS(servers []string, direct bool) string {
 		payload, _ := json.Marshal(servers)
 		return a.node.CheckDNS(string(payload), 8000)
 	}
-	out := make([]json.RawMessage, 0, len(servers))
-	for _, server := range servers {
-		out = append(out, json.RawMessage(a.node.CheckSystemDNS(server, 8000)))
+	// Ordinary resolvers are asked at the same time as well: the list is a
+	// fallback, and one silent entry must not hold the answer for the others.
+	out := make([]json.RawMessage, len(servers))
+	var wg sync.WaitGroup
+	for index, server := range servers {
+		wg.Add(1)
+		go func(index int, server string) {
+			defer wg.Done()
+			out[index] = json.RawMessage(a.node.CheckSystemDNS(server, 8000))
+		}(index, server)
 	}
+	wg.Wait()
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return `[]`
