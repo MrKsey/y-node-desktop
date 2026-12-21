@@ -42,7 +42,7 @@ var yggRange = net.IPNet{IP: net.ParseIP("200::"), Mask: net.CIDRMask(7, 128)}
 const maxPeerURILength = 512
 
 // yggVersion is the Yggdrasil core that this library is built against.
-const yggVersion = "0.5.15"
+const yggVersion = "0.5.16"
 
 // peerKeepAliveSec is the frame interval of an idle peer link. It keeps the NAT
 // mapping of a home router alive and is fixed: the setting in the window means
@@ -976,11 +976,15 @@ func (n *Node) SetPeers(urisJSON string) error {
 
 	// A peer that another goroutine (the exit registration or the peer
 	// supervisor) added between the snapshot above and the add call is not a
-	// failure: the wanted list is in place either way.
+	// failure: the wanted list is in place either way. An incoming or
+	// ephemeral link is not configured either, so yggdrasil 0.5.16 refuses to
+	// remove it by URI ("peer is not configured"); it was never part of the
+	// wanted list, so that answer is not a failure of this call.
 	real := errs[:0]
 	for _, message := range errs {
 		if strings.Contains(message, "already configured") ||
-			strings.Contains(message, "already exists") {
+			strings.Contains(message, "already exists") ||
+			strings.Contains(message, "peer is not configured") {
 			continue
 		}
 		real = append(real, message)

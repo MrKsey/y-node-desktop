@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.2
+
+- **The bundled Yggdrasil core is 0.5.16.** The new release fixes routing when several links reach the same peer, restores broken paths and stale coordinates, cuts memory use in packet queues, and fixes races when peers are added and removed quickly; the local fixes of the project (keepalive, peer and path timeouts, route resets and the overlay deadlock fix) are rebased onto it.
+- **A peer counts as connected only after its handshake.** The core now reports a link as up only when the overlay session is established, so the peer list and the supervisor stop treating a socket that is still dialling as a live peer.
+- **Removing a link the core does not have configured is not an error.** Yggdrasil 0.5.16 answers "peer is not configured" for incoming or temporary links, and the peer list update ignores that answer instead of reporting a failure.
+
 ## 1.6.1
 
 - **The resolver check asks the system resolvers at the same time.** The in-network list was already probed in parallel, but the ordinary resolvers of System DNS mode were checked one after another, so a silent entry held the whole check for its full timeout; every server is now asked at once.

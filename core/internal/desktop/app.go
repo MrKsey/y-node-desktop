@@ -1382,10 +1382,10 @@ func (a *App) maintainPeers(force bool) {
 		// from being replaced. Two transports of one host collapse into one
 		// entry, and a single live transport is enough.
 		//
-		// A link is live only when the overlay measures it: the core keeps the
-		// TCP socket open after ironwood has already dropped the peer, so such
-		// a link reports "up" while nothing is routed through it and the
-		// latency stays zero.
+		// A link is live only when the overlay measures it: yggdrasil 0.5.16
+		// reports "up" only after the handshake completes, and the latency
+		// stays zero until the first router exchange proves the session
+		// carries traffic.
 		for _, row := range rows {
 			host := peerHost(row.URI)
 			live[host] = live[host] || (row.Up && row.LatencyMs > 0)
